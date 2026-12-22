@@ -82,12 +82,18 @@ def _has_llm_configured() -> bool:
 
 def _call_text_llm(prompt: str) -> str:
     if settings.groq_api_key:
-        return _call_openai_compatible(
-            "https://api.groq.com/openai/v1",
-            settings.groq_api_key,
-            settings.groq_model,
-            prompt,
-        )
+        for model_name in dict.fromkeys([settings.groq_model, "openai/gpt-oss-120b", "openai/gpt-oss-20b", "qwen/qwen3.8-27b"]):
+            try:
+                return _call_openai_compatible(
+                    "https://api.groq.com/openai/v1",
+                    settings.groq_api_key,
+                    model_name,
+                    prompt,
+                )
+            except httpx.HTTPStatusError as exc:
+                if exc.response.status_code in (400, 404) and "model" in exc.response.text.lower():
+                    continue
+                raise
     if settings.llm_api_key and settings.llm_base_url:
         return _call_openai_compatible(
             settings.llm_base_url,

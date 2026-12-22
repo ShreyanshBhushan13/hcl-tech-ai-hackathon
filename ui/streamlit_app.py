@@ -76,7 +76,7 @@ with st.sidebar:
     provider_choice = st.selectbox(
         "Provider",
         [
-            "Groq (Free Tier — Llama 3.3 70B)",
+            "Groq (Free Tier — GPT-OSS 120B)",
             "OpenRouter (Free Models)",
             "xAI Grok",
             "Google Gemini",

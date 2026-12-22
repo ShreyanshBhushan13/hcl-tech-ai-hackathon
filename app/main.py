@@ -210,7 +210,7 @@ def compare(req: CompareRequest) -> CompareResponse:
     try:
         md = compare_papers(req.paper_ids, req.focus, collected)
     except Exception as exc:
-        raise HTTPException(status_code=502, detail="Unable to complete cross-paper comparison right now.") from exc
+        raise HTTPException(status_code=502, detail=f"Unable to complete cross-paper comparison: {exc}") from exc
 
     citations = [
         Citation(

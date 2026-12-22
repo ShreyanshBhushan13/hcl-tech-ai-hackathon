@@ -25,11 +25,11 @@ class Settings:
 
     @property
     def groq_model(self) -> str:
-        return os.getenv("GROQ_MODEL", "llama-3.3-70b-versatile").strip()
+        return os.getenv("GROQ_MODEL", "openai/gpt-oss-120b").strip()
 
     @property
     def groq_vision_model(self) -> str:
-        return os.getenv("GROQ_VISION_MODEL", "meta-llama/llama-4-scout-17b-16e-instruct").strip()
+        return os.getenv("GROQ_VISION_MODEL", "openai/gpt-oss-120b").strip()
 
     @property
     def llm_api_key(self) -> str:
