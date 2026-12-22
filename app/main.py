@@ -42,10 +42,13 @@ def _load_catalogue() -> List[PaperMetadata]:
 @app.get("/health")
 def health() -> dict:
     index = _get_index()
+    llm_ok = bool(settings.groq_api_key or (settings.llm_api_key and settings.llm_base_url) or settings.gemini_api_key)
     return {
         "status": "ok",
         "indexed_chunks": len(index.chunks),
         "gemini_configured": bool(settings.gemini_api_key),
+        "llm_configured": llm_ok,
+        "provider": settings.active_provider,
     }
 
 

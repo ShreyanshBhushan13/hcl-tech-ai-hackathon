@@ -13,7 +13,18 @@ if str(ROOT_DIR) not in sys.path:
 
 # Forward Streamlit Cloud secrets into environment before importing app.config
 try:
-    for _secret_key in ("GEMINI_API_KEY", "GEMINI_TEXT_MODEL", "GEMINI_EMBED_MODEL", "RESEARCHIQ_API_URL"):
+    for _secret_key in (
+        "GROQ_API_KEY",
+        "GROQ_MODEL",
+        "GROQ_VISION_MODEL",
+        "LLM_API_KEY",
+        "LLM_BASE_URL",
+        "LLM_MODEL",
+        "GEMINI_API_KEY",
+        "GEMINI_TEXT_MODEL",
+        "GEMINI_EMBED_MODEL",
+        "RESEARCHIQ_API_URL",
+    ):
         if _secret_key in st.secrets and not os.getenv(_secret_key):
             os.environ[_secret_key] = str(st.secrets[_secret_key])
 except Exception:
@@ -61,13 +72,53 @@ st.title("ResearchIQ — Multimodal AI Research Assistant")
 st.caption("Topic 1: Advanced RAG (Hybrid Search + RRF Reranking + Multimodal Figure/Chart Analysis)")
 
 with st.sidebar:
+    st.header("LLM Provider (Free Tier / BYOK)")
+    provider_choice = st.selectbox(
+        "Provider",
+        [
+            "Groq (Free Tier — Llama 3.3 70B)",
+            "OpenRouter (Free Models)",
+            "xAI Grok",
+            "Google Gemini",
+        ],
+        index=0,
+    )
+    user_key = st.text_input(
+        "API Key (session only, never saved)",
+        type="password",
+        placeholder="Paste key or set in Streamlit Secrets",
+    )
+    if user_key:
+        if provider_choice.startswith("Groq"):
+            os.environ["GROQ_API_KEY"] = user_key.strip()
+            os.environ.pop("LLM_API_KEY", None)
+        elif provider_choice.startswith("OpenRouter"):
+            os.environ["LLM_API_KEY"] = user_key.strip()
+            os.environ["LLM_BASE_URL"] = "https://openrouter.ai/api/v1"
+            os.environ["LLM_MODEL"] = "meta-llama/llama-3.3-70b-instruct:free"
+            os.environ.pop("GROQ_API_KEY", None)
+        elif provider_choice.startswith("xAI"):
+            os.environ["LLM_API_KEY"] = user_key.strip()
+            os.environ["LLM_BASE_URL"] = "https://api.x.ai/v1"
+            os.environ["LLM_MODEL"] = "grok-2-latest"
+            os.environ.pop("GROQ_API_KEY", None)
+        else:
+            os.environ["GEMINI_API_KEY"] = user_key.strip()
+            os.environ.pop("GROQ_API_KEY", None)
+            os.environ.pop("LLM_API_KEY", None)
+
     st.header("Backend Status")
     try:
         health = _api_get("/health", timeout=5.0).json()
         mode_label = _use_remote_api() or "Embedded In-Process"
-        st.success(f"API Online ({mode_label}) | Indexed Chunks: {health.get('indexed_chunks', 0)}")
-        if not health.get("gemini_configured"):
-            st.warning("GEMINI_API_KEY not set — running in deterministic offline extraction mode.")
+        provider_label = health.get("provider", "Offline Extractive Fallback")
+        st.success(f"API Online ({mode_label}) | Chunks: {health.get('indexed_chunks', 0)}")
+        st.caption(f"Active LLM: **{provider_label}**")
+        if not health.get("llm_configured", health.get("gemini_configured")):
+            st.warning(
+                "No API key configured — running in offline extractive mode. "
+                "Get a free Groq key at console.groq.com/keys and paste it above."
+            )
     except Exception as exc:
         st.error(f"Backend error: {exc}")
 

@@ -40,6 +40,64 @@ def _call_gemini(parts: List[Dict[str, Any]], system_instruction: str = SYSTEM_G
     return "".join(p.get("text", "") for p in candidates[0].get("content", {}).get("parts", []))
 
 
+def _call_openai_compatible(
+    base_url: str,
+    api_key: str,
+    model: str,
+    user_content: Any,
+    system_instruction: str = SYSTEM_GROUNDING_POLICY,
+) -> str:
+    url = f"{base_url.rstrip('/')}/chat/completions"
+    payload = {
+        "model": model,
+        "messages": [
+            {"role": "system", "content": system_instruction},
+            {"role": "user", "content": user_content},
+        ],
+        "temperature": 0.2,
+    }
+    resp = httpx.post(
+        url,
+        headers={
+            "Authorization": f"Bearer {api_key}",
+            "Content-Type": "application/json",
+        },
+        json=payload,
+        timeout=45.0,
+    )
+    resp.raise_for_status()
+    choices = resp.json().get("choices", [])
+    if not choices:
+        raise RuntimeError("Empty response from LLM provider.")
+    return choices[0].get("message", {}).get("content", "")
+
+
+def _has_llm_configured() -> bool:
+    return bool(
+        settings.groq_api_key
+        or (settings.llm_api_key and settings.llm_base_url)
+        or settings.gemini_api_key
+    )
+
+
+def _call_text_llm(prompt: str) -> str:
+    if settings.groq_api_key:
+        return _call_openai_compatible(
+            "https://api.groq.com/openai/v1",
+            settings.groq_api_key,
+            settings.groq_model,
+            prompt,
+        )
+    if settings.llm_api_key and settings.llm_base_url:
+        return _call_openai_compatible(
+            settings.llm_base_url,
+            settings.llm_api_key,
+            settings.llm_model or "grok-2-latest",
+            prompt,
+        )
+    return _call_gemini([{"text": prompt}])
+
+
 def format_excerpts(chunks: List[Dict[str, Any]]) -> tuple[str, bool]:
     any_injection = False
     blocks = []
@@ -73,12 +131,12 @@ def answer_question(question: str, chunks: List[Dict[str, Any]]) -> Dict[str, An
         "[paper_id | Page N]. If evidence is missing, say 'Insufficient evidence in the selected papers to answer this question.'"
     )
 
-    if not settings.gemini_api_key:
+    if not _has_llm_configured():
         # Deterministic extractive fallback when API key is absent (for offline tests/local inspection)
         top = chunks[0]
         return {
             "answer": (
-                f"[Offline Extractive Fallback — set GEMINI_API_KEY for full synthesis] "
+                f"[Offline Extractive Fallback — set GROQ_API_KEY or GEMINI_API_KEY for full synthesis] "
                 f"Top match [{top['paper_id']} | Page {top['page']}]: {top['text'][:450]}"
             ),
             "grounded": True,
@@ -86,7 +144,7 @@ def answer_question(question: str, chunks: List[Dict[str, Any]]) -> Dict[str, An
             "injection_detected": injection_in_docs,
         }
 
-    answer_text = _call_gemini([{"text": prompt}])
+    answer_text = _call_text_llm(prompt)
     insufficient = "insufficient evidence" in answer_text.lower()
     return {
         "answer": answer_text,
@@ -106,7 +164,7 @@ def compare_papers(paper_ids: List[str], focus: str, chunks: List[Dict[str, Any]
         "2. Key similarities, trade-offs, and any inconsistencies across papers with [paper_id | Page N] citations.\n"
         "3. Explicitly label a separate section 'AI-Generated Research Gaps & Follow-Up Questions' so speculation is distinct from paper facts."
     )
-    if not settings.gemini_api_key:
+    if not _has_llm_configured():
         return (
             "| Paper | Page | Section | Key Excerpt |\n|---|---|---|---|\n"
             + "\n".join(
@@ -114,7 +172,7 @@ def compare_papers(paper_ids: List[str], focus: str, chunks: List[Dict[str, Any]
                 for c in chunks[:6]
             )
         )
-    return _call_gemini([{"text": prompt}])
+    return _call_text_llm(prompt)
 
 
 def analyze_visual_page(
@@ -129,9 +187,9 @@ def analyze_visual_page(
             f"No extracted figure/diagram image was found for [{paper_id} | Page {page}]. "
             "If this page is text-only or unreadable, rely on the page text excerpts."
         )
-    if not settings.gemini_api_key:
+    if not _has_llm_configured():
         return (
-            f"[Offline Visual Fallback — set GEMINI_API_KEY for Gemini Vision] "
+            f"[Offline Visual Fallback — set GROQ_API_KEY or GEMINI_API_KEY for Vision] "
             f"Image available at page {page} of {paper_id}. Nearby caption/text: {nearby_text[:400]}"
         )
 
@@ -143,6 +201,36 @@ def analyze_visual_page(
         f"Nearby page text/captions:\n{cleaned_text}\n\n"
         "Cite the exact paper, page, and Figure/Table number. If any label or axis is illegible, explicitly state that limitation."
     )
+    if settings.groq_api_key:
+        try:
+            return _call_openai_compatible(
+                "https://api.groq.com/openai/v1",
+                settings.groq_api_key,
+                settings.groq_vision_model,
+                [
+                    {"type": "text", "text": prompt},
+                    {"type": "image_url", "image_url": {"url": f"data:image/png;base64,{img_b64}"}},
+                ],
+            )
+        except Exception:
+            return _call_text_llm(
+                f"{prompt}\n\n(Note: Vision model unavailable; analyze using the nearby page text/captions above.)"
+            )
+    if settings.llm_api_key and settings.llm_base_url:
+        try:
+            return _call_openai_compatible(
+                settings.llm_base_url,
+                settings.llm_api_key,
+                settings.llm_model or "grok-2-vision-1212",
+                [
+                    {"type": "text", "text": prompt},
+                    {"type": "image_url", "image_url": {"url": f"data:image/png;base64,{img_b64}"}},
+                ],
+            )
+        except Exception:
+            return _call_text_llm(
+                f"{prompt}\n\n(Note: Vision model unavailable; analyze using the nearby page text/captions above.)"
+            )
     return _call_gemini([
         {"text": prompt},
         {"inlineData": {"mimeType": "image/png", "data": img_b64}},
