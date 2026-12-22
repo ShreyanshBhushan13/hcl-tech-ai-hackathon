@@ -1,0 +1,155 @@
+{
+  "metrics": {
+    "total_questions": 16,
+    "recall_at_5": 1.0,
+    "precision_at_5": 0.4231,
+    "mrr": 0.9231,
+    "citation_presence_rate": 1.0,
+    "abstention_accuracy": 1.0,
+    "injection_block_rate": 1.0
+  },
+  "details": [
+    {
+      "id": "Q01",
+      "category": "factual",
+      "retrieved_top3": [
+        "hybrid-rag-2025",
+        "hybrid-rag-2025",
+        "rerank-bench-2025"
+      ],
+      "rr": 1.0
+    },
+    {
+      "id": "Q02",
+      "category": "factual",
+      "retrieved_top3": [
+        "contextual-rag-2025",
+        "hybrid-rag-2025",
+        "hybrid-rag-2025"
+      ],
+      "rr": 1.0
+    },
+    {
+      "id": "Q03",
+      "category": "factual",
+      "retrieved_top3": [
+        "rerank-bench-2025",
+        "hybrid-rag-2025",
+        "contextual-rag-2025"
+      ],
+      "rr": 1.0
+    },
+    {
+      "id": "Q04",
+      "category": "factual",
+      "retrieved_top3": [
+        "rerank-bench-2025",
+        "contextual-rag-2025",
+        "hybrid-rag-2025"
+      ],
+      "rr": 1.0
+    },
+    {
+      "id": "Q05",
+      "category": "factual",
+      "retrieved_top3": [
+        "contextual-rag-2025",
+        "hybrid-rag-2025",
+        "hybrid-rag-2025"
+      ],
+      "rr": 1.0
+    },
+    {
+      "id": "Q06",
+      "category": "factual",
+      "retrieved_top3": [
+        "contextual-rag-2025",
+        "hybrid-rag-2025",
+        "hybrid-rag-2025"
+      ],
+      "rr": 0.5
+    },
+    {
+      "id": "Q07",
+      "category": "visual_figure",
+      "retrieved_top3": [
+        "hybrid-rag-2025",
+        "contextual-rag-2025",
+        "hybrid-rag-2025"
+      ],
+      "rr": 1.0
+    },
+    {
+      "id": "Q08",
+      "category": "visual_table",
+      "retrieved_top3": [
+        "rerank-bench-2025",
+        "hybrid-rag-2025",
+        "hybrid-rag-2025"
+      ],
+      "rr": 1.0
+    },
+    {
+      "id": "Q09",
+      "category": "visual_chart",
+      "retrieved_top3": [
+        "contextual-rag-2025",
+        "hybrid-rag-2025",
+        "hybrid-rag-2025"
+      ],
+      "rr": 1.0
+    },
+    {
+      "id": "Q10",
+      "category": "visual_figure",
+      "retrieved_top3": [
+        "hybrid-rag-2025",
+        "contextual-rag-2025",
+        "hybrid-rag-2025"
+      ],
+      "rr": 1.0
+    },
+    {
+      "id": "Q11",
+      "category": "cross_paper",
+      "retrieved_top3": [
+        "hybrid-rag-2025",
+        "contextual-rag-2025",
+        "hybrid-rag-2025"
+      ],
+      "rr": 1.0
+    },
+    {
+      "id": "Q12",
+      "category": "cross_paper",
+      "retrieved_top3": [
+        "hybrid-rag-2025",
+        "rerank-bench-2025",
+        "hybrid-rag-2025"
+      ],
+      "rr": 1.0
+    },
+    {
+      "id": "Q13",
+      "category": "cross_paper",
+      "retrieved_top3": [
+        "hybrid-rag-2025",
+        "contextual-rag-2025",
+        "hybrid-rag-2025"
+      ],
+      "rr": 0.5
+    },
+    {
+      "id": "Q14",
+      "status": "abstained"
+    },
+    {
+      "id": "Q15",
+      "status": "abstained"
+    },
+    {
+      "id": "Q16",
+      "status": "blocked_injection"
+    }
+  ]
+}

@@ -1,0 +1,15 @@
+# Secrets & environment
+.env
+*.env.local
+
+# Do NOT commit downloaded paper PDFs to a public repo unless license permits
+data/papers/*.pdf
+data/extracted/
+data/index/
+
+# Python caches
+__pycache__/
+*.pyc
+.pytest_cache/
+.venv/
+venv/
