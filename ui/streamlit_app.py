@@ -152,6 +152,29 @@ with tab1:
     try:
         papers = _api_get("/papers", timeout=10.0).json()
         if papers:
+            paper_options = [p["paper_id"] for p in papers]
+            selected_ids = st.multiselect(
+                "Select catalogue papers to download & index from arXiv",
+                options=paper_options,
+                default=paper_options,
+            )
+            if st.button("Fetch & Index Selected Catalogue Papers"):
+                if not selected_ids:
+                    st.warning("Select at least one paper ID.")
+                else:
+                    progress = st.progress(0)
+                    status_box = st.empty()
+                    results = []
+                    for idx, pid in enumerate(selected_ids):
+                        status_box.info(f"Downloading & indexing {pid} ({idx + 1}/{len(selected_ids)})...")
+                        r = _api_post(f"/catalogue/ingest?paper_id={pid}", timeout=120.0)
+                        if r.status_code == 200:
+                            results.append(r.json())
+                        else:
+                            st.error(f"Failed {pid}: {r.text}")
+                        progress.progress((idx + 1) / len(selected_ids))
+                    status_box.success(f"Indexed {len(results)}/{len(selected_ids)} catalogue papers!")
+                    st.rerun()
             st.dataframe(papers, use_container_width=True)
         else:
             st.info("No catalogued papers yet. Run `python scripts/fetch_papers.py` or upload a PDF above.")

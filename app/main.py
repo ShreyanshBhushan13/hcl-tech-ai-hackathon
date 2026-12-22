@@ -1,9 +1,11 @@
 """FastAPI backend for ResearchIQ: ingestion, cited Q&A, cross-paper comparison, and multimodal visual analysis."""
+import csv
 import json
 from pathlib import Path
 from typing import List, Optional
 
-from fastapi import FastAPI, File, Form, HTTPException, UploadFile
+import httpx
+from fastapi import FastAPI, File, Form, HTTPException, Query, UploadFile
 
 from app.config import settings
 from app.llm_service import analyze_visual_page, answer_question, compare_papers
@@ -33,10 +35,31 @@ def _get_index() -> HybridIndex:
 
 
 def _load_catalogue() -> List[PaperMetadata]:
-    if not settings.catalogue_path.exists():
+    if settings.catalogue_path.exists():
+        raw = json.loads(settings.catalogue_path.read_text(encoding="utf-8"))
+        return [PaperMetadata(**item) for item in raw]
+    csv_path = settings.data_dir / "catalogue.csv"
+    if not csv_path.exists():
         return []
-    raw = json.loads(settings.catalogue_path.read_text(encoding="utf-8"))
-    return [PaperMetadata(**item) for item in raw]
+    items: List[PaperMetadata] = []
+    with csv_path.open("r", encoding="utf-8", newline="") as fh:
+        for row in csv.DictReader(fh):
+            title = row.get("title", "").strip()
+            items.append(
+                PaperMetadata(
+                    paper_id=row["paper_id"].strip(),
+                    title=title,
+                    authors=row.get("authors", "Unknown").strip(),
+                    year=int(row.get("year") or 2025),
+                    source=row.get("source_site", "arXiv").strip(),
+                    identifier=row.get("identifier", "").strip(),
+                    url=row.get("pdf_url", "").strip(),
+                    local_filename=row.get("filename", f"{row['paper_id'].strip()}.pdf").strip(),
+                    has_visuals=True,
+                    paper_type="survey" if "survey" in title.lower() else "original_research",
+                )
+            )
+    return items
 
 
 @app.get("/health")
@@ -55,6 +78,42 @@ def health() -> dict:
 @app.get("/papers", response_model=List[PaperMetadata])
 def list_papers() -> List[PaperMetadata]:
     return _load_catalogue()
+
+
+@app.post("/catalogue/ingest")
+def ingest_catalogue_paper(paper_id: str = Query(..., description="Paper ID from catalogue.csv, e.g. P01")) -> dict:
+    catalogue = _load_catalogue()
+    entry = next((p for p in catalogue if p.paper_id == paper_id), None)
+    if not entry:
+        raise HTTPException(status_code=404, detail=f"Paper ID '{paper_id}' not found in catalogue.")
+
+    settings.papers_dir.mkdir(parents=True, exist_ok=True)
+    settings.extracted_dir.mkdir(parents=True, exist_ok=True)
+    pdf_path = settings.papers_dir / entry.local_filename
+
+    if not pdf_path.exists():
+        try:
+            resp = httpx.get(entry.url, timeout=45.0, follow_redirects=True)
+            resp.raise_for_status()
+            validate_pdf_bytes(entry.local_filename, resp.content, max_mb=settings.max_pdf_mb)
+            pdf_path.write_bytes(resp.content)
+        except Exception as exc:
+            raise HTTPException(status_code=502, detail=f"Failed to download {entry.paper_id}: {exc}") from exc
+
+    pages = extract_paper_pages(pdf_path, entry.paper_id, entry.title, settings.extracted_dir / "images")
+    pages_file = settings.extracted_dir / f"{entry.paper_id}_pages.json"
+    pages_file.write_text(json.dumps(pages, indent=2), encoding="utf-8")
+
+    chunks = chunk_pages(pages)
+    index = _get_index()
+    added = index.upsert_paper_chunks(entry.paper_id, chunks)
+    return {
+        "paper_id": entry.paper_id,
+        "title": entry.title,
+        "pages_extracted": len(pages),
+        "chunks_indexed": added,
+        "visual_pages": sum(1 for p in pages if p.get("visual_image_path")),
+    }
 
 
 @app.post("/ingest")
